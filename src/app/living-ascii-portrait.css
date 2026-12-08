@@ -1,0 +1,156 @@
+/* Living ASCII Portrait */
+.lap-root {
+  --lap-ui: rgba(255, 255, 255, 0.88);
+  --lap-dim: rgba(255, 255, 255, 0.45);
+  position: fixed;
+  inset: 0;
+  background: #000;
+  overflow: hidden;
+  color: var(--lap-ui);
+  font-family: var(--font-geist-mono), ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+
+.lap-stage {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  cursor: crosshair;
+  touch-action: none;
+}
+.lap-stage.grabbing { cursor: grabbing; }
+
+.lap-panel {
+  position: absolute;
+  left: 50%;
+  bottom: 18px;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: calc(100vw - 24px);
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: center;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: rgba(12, 12, 12, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  font-size: 12px;
+  transition: opacity 0.5s, transform 0.5s;
+  z-index: 5;
+}
+.lap-panel.hidden {
+  opacity: 0;
+  pointer-events: none;
+  transform: translateX(-50%) translateY(12px);
+}
+
+.lap-btn {
+  font: inherit;
+  color: var(--lap-ui);
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 8px;
+  padding: 7px 11px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.lap-btn:hover { background: rgba(255, 255, 255, 0.14); }
+
+.lap-ctl {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  color: var(--lap-dim);
+}
+.lap-ctl span {
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.lap-ctl input[type="range"] { width: 92px; accent-color: #fff; }
+
+#lap-file { display: none; }
+
+.lap-drop {
+  position: absolute;
+  inset: 0;
+  display: none;
+  place-items: center;
+  z-index: 10;
+  background: rgba(0, 0, 0, 0.8);
+  border: 2px dashed rgba(255, 255, 255, 0.4);
+  font-size: 18px;
+  letter-spacing: 0.1em;
+}
+.lap-drop.on { display: grid; }
+
+.lap-toast {
+  position: absolute;
+  top: 18px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 12px;
+  color: var(--lap-dim);
+  opacity: 0;
+  transition: opacity 0.4s;
+  z-index: 6;
+  pointer-events: none;
+}
+.lap-toast.on { opacity: 1; }
+
+.lap-check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--lap-ui);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.lap-check input { accent-color: #fff; }
+
+/* reel recording: fixed-size canvas, letterboxed in the window */
+.lap-stage.lap-fixed { object-fit: contain; }
+
+/* download menu */
+.lap-dl { position: relative; }
+.lap-primary { background: rgba(255, 255, 255, 0.92); color: #000; border-color: #fff; }
+.lap-primary:hover { background: #fff; }
+.lap-menu {
+  position: absolute;
+  bottom: calc(100% + 10px);
+  left: 50%;
+  transform: translateX(-50%) translateY(6px);
+  min-width: 250px;
+  display: flex;
+  flex-direction: column;
+  padding: 6px;
+  border-radius: 10px;
+  background: rgba(14, 14, 14, 0.96);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.6);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.18s, transform 0.18s;
+}
+.lap-menu.open { opacity: 1; pointer-events: auto; transform: translateX(-50%) translateY(0); }
+.lap-menu button {
+  font: inherit;
+  color: var(--lap-ui);
+  background: none;
+  border: 0;
+  border-radius: 7px;
+  padding: 8px 10px;
+  text-align: left;
+  cursor: pointer;
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  white-space: nowrap;
+}
+.lap-menu button:hover { background: rgba(255, 255, 255, 0.1); }
+.lap-menu button span { color: var(--lap-dim); font-size: 11px; }

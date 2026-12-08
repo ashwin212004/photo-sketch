@@ -9,9 +9,12 @@
     "lint": "eslint"
   },
   "dependencies": {
+    "mediabunny": "^1.66.5",
     "next": "16.5.0",
+    "onnxruntime-node": "^1.31.1",
     "react": "19.3.1",
-    "react-dom": "19.3.1"
+    "react-dom": "19.3.1",
+    "sharp": "0.35.6"
   },
   "devDependencies": {
     "@tailwindcss/turbopack": "4.3.3",

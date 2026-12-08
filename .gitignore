@@ -19,7 +19,7 @@
 
 # production
 /build
-
+dist
 # misc
 .DS_Store
 *.pem
@@ -39,3 +39,6 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# background-removal model (178 MB, re-downloaded automatically if missing)
+/models/*.onnx

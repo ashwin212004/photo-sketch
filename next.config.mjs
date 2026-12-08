@@ -4,6 +4,7 @@ const nextConfig = {
   experimental: {
     agentFeedback: true,
   },
+  allowedDevOrigins: ['192.168.1.111'],
   cacheComponents: true,
   partialPrefetching: true,
   turbopack: {
