@@ -9,7 +9,10 @@
 // Returns a PNG with a real alpha channel.
 
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
+import { Readable } from "node:stream";
+import { pipeline } from "node:stream/promises";
 import sharp from "sharp";
 import * as ort from "onnxruntime-node";
 
@@ -20,21 +23,35 @@ const MODELS = {
   // person-only mask: used to drop desks, props, name plates, etc.
   human: { file: "u2net_human_seg.onnx", size: 320, mean: [0.485, 0.456, 0.406], std: [0.229, 0.224, 0.225] },
 };
-const MODEL_DIR = path.join(process.cwd(), "models");
+// Locally the models live in ./models. On Vercel (and other serverless hosts) the project
+// folder is read-only and the .onnx files are not deployed (they're gitignored), so they
+// are downloaded once per server instance into the writable temp folder instead.
+const LOCAL_MODEL_DIR = path.join(process.cwd(), "models");
+const MODEL_DIR = process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME
+  ? path.join(os.tmpdir(), "models")
+  : LOCAL_MODEL_DIR;
 const MAX_SIDE = 1024; // working resolution cap (plenty for the ASCII effect)
 
 const sessions = {};
 
 async function ensureModel(file) {
+  const local = path.join(LOCAL_MODEL_DIR, file);
+  if (fs.existsSync(local)) return local;
   const target = path.join(MODEL_DIR, file);
   if (fs.existsSync(target)) return target;
   fs.mkdirSync(MODEL_DIR, { recursive: true });
-  console.log(`[remove-bg] downloading ${file} (~175 MB, first run only)…`);
+  console.log(`[remove-bg] downloading ${file} (~175 MB, first run only) to ${MODEL_DIR}…`);
   const res = await fetch(RELEASES + file);
-  if (!res.ok) throw new Error(`Model download failed (${file}): HTTP ${res.status}`);
-  const tmp = target + ".part";
-  fs.writeFileSync(tmp, Buffer.from(await res.arrayBuffer()));
-  fs.renameSync(tmp, target);
+  if (!res.ok || !res.body) throw new Error(`Model download failed (${file}): HTTP ${res.status}`);
+  const tmp = `${target}.${process.pid}.part`;
+  try {
+    // stream to disk instead of holding 175 MB in memory (serverless memory is limited)
+    await pipeline(Readable.fromWeb(res.body), fs.createWriteStream(tmp));
+    fs.renameSync(tmp, target);
+  } catch (e) {
+    fs.rmSync(tmp, { force: true });
+    throw e;
+  }
   console.log("[remove-bg] saved", target);
   return target;
 }

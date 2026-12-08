@@ -1,5 +1,9 @@
 import { removeBackground } from "../../../lib/removeBackground";
 
+// The first request on a fresh Vercel instance downloads the AI models (~350 MB),
+// so allow the full 5 minutes. (Runs on Node, the default runtime.)
+export const maxDuration = 300;
+
 const MAX_BYTES = 25 * 1024 * 1024;
 
 // POST an image as multipart/form-data (field "image") -> PNG with a transparent background.

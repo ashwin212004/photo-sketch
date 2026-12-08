@@ -394,6 +394,23 @@ export default function LivingAsciiPortrait({ src = "/portrait.png" }) {
     // Uploaded photos go through /api/remove-bg (local AI cut-out with hair refinement)
     // so the portrait floats on pure black like the reel.
     let busy = false;
+    async function shrinkForUpload(file, maxSide = 1280) {
+      try {
+        // imageOrientation applies the EXIF rotation so the pixels are upright
+        const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' });
+        const s = Math.min(1, maxSide / Math.max(bmp.width, bmp.height));
+        const c = document.createElement('canvas');
+        c.width = Math.round(bmp.width * s); c.height = Math.round(bmp.height * s);
+        const x = c.getContext('2d');
+        x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height);
+        x.drawImage(bmp, 0, 0, c.width, c.height);
+        bmp.close?.();
+        const out = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.92));
+        return out || file;
+      } catch {
+        return file; // e.g. a format the browser can't decode: let the server try
+      }
+    }
     async function loadFile(file) {
       if (!file || !file.type.startsWith('image/')) { toast('Please choose an image file'); return; }
       if (busy) { toast('Still working on the previous photo…'); return; }
@@ -408,7 +425,9 @@ export default function LivingAsciiPortrait({ src = "/portrait.png" }) {
       }, 350);
       try {
         const body = new FormData();
-        body.append('image', file);
+        // phone photos are often > 4.5 MB (Vercel's upload limit); the server works at
+        // max 1024 px anyway, so shrink first.
+        body.append('image', await shrinkForUpload(file), 'photo.jpg');
         const res = await fetch('/api/remove-bg', { method: 'POST', body });
         if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || `HTTP ${res.status}`);
         const blob = await res.blob();
