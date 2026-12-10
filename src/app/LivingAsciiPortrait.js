@@ -509,10 +509,12 @@ export default function LivingAsciiPortrait({ src = "/portrait.png" }) {
 
 
     // Records the whole intro (particles assembling + zoom), like the reel.
-    async function downloadVideo(size) {
-      if (recording) return;
+    // Returns { video, videoExt, image, name, fixed } or null. `image` is a PNG of the
+    // last frame (the zoomed-in face), taken at the same size as the video.
+    async function recordIntro(size) {
+      if (recording) return null;
       const vt = pickVideoType();
-      if (!vt || !cv.captureStream) { toast('Video recording is not supported in this browser (use Chrome or Edge)', 4000); return; }
+      if (!vt || !cv.captureStream) { toast('Video recording is not supported in this browser (use Chrome or Edge)', 4000); return null; }
       recording = true;
       closeMenu();
       panel.classList.add('hidden');
@@ -534,9 +536,11 @@ export default function LivingAsciiPortrait({ src = "/portrait.png" }) {
       rec.stop();
       await done;
       stream.getTracks().forEach(t => t.stop());
+      // snapshot of the final frame before the canvas goes back to window size
+      const image = await new Promise(r => cv.toBlob(r, 'image/png'));
       if (size) { outSize = null; cv.classList.remove('lap-fixed'); resize(); clampCam(); }
       recording = false;
-      if (disposed) return;
+      if (disposed) return null;
       const raw = new Blob(chunks, { type: vt.type.split(';')[0] });
       const name = `ascii-portrait-${size ? 'reel-' : ''}${stamp()}`;
       // MediaRecorder writes a fragmented file whose header says duration = 0 and with a
@@ -545,17 +549,82 @@ export default function LivingAsciiPortrait({ src = "/portrait.png" }) {
       try {
         toast('Preparing video for sharing…', 60000);
         const fixed = await toShareableMp4(raw, { width: outW, height: outH, bitrate: size ? 10_000_000 : 8_000_000 });
-        if (disposed) return;
-        saveBlob(fixed, `${name}.mp4`);
-        toast('Video saved', 3000);
+        if (disposed) return null;
+        return { video: fixed, videoExt: 'mp4', image, name, fixed: true };
       } catch (err) {
-        console.error('MP4 conversion failed, saving original recording', err);
-        if (disposed) return;
-        saveBlob(raw, `${name}.${vt.ext}`);
-        toast('Video saved (may not share fully on WhatsApp)', 4000);
+        console.error('MP4 conversion failed, using original recording', err);
+        if (disposed) return null;
+        return { video: raw, videoExt: vt.ext, image, name, fixed: false };
       }
+    }
+
+    async function downloadVideo(size) {
+      const r = await recordIntro(size);
+      if (!r) return;
+      saveBlob(r.video, `${r.name}.${r.videoExt}`);
+      toast(r.fixed ? 'Video saved' : 'Video saved (may not share fully on WhatsApp)', r.fixed ? 3000 : 4000);
       wakeUI();
     }
+
+    // ---------- share on WhatsApp: reel video + image + message in one go ----------
+    const share = $('share');
+    const shareMsg = $('share-msg');
+    const shareGo = $('share-go');
+    const shareNote = $('share-note');
+    let shareFiles = null; // { files: File[], text }
+
+    function openShare() {
+      closeMenu();
+      shareFiles = null;
+      shareGo.textContent = 'Create video + image';
+      shareGo.disabled = false;
+      shareNote.textContent = 'Records the 9:16 reel and a picture of the final frame, then opens WhatsApp with both and your message.';
+      share.classList.add('open');
+      shareMsg.focus();
+    }
+    function closeShare() { share.classList.remove('open'); shareFiles = null; wakeUI(); }
+
+    async function sendToWhatsApp() {
+      const text = shareMsg.value.trim();
+      const { files } = shareFiles;
+      // Web Share with files (Android / iPhone / Windows): WhatsApp gets both media + the text as caption
+      if (navigator.canShare && navigator.canShare({ files, text })) {
+        try {
+          await navigator.share({ files, text });
+          closeShare();
+          return;
+        } catch (err) {
+          if (err.name === 'AbortError') return; // user closed the share sheet
+          console.error('[share]', err);
+        }
+      }
+      // Fallback (desktop browsers, or the phone over plain http): save both files and
+      // open WhatsApp with the message, so the user only has to attach them.
+      files.forEach((f, i) => setTimeout(() => saveBlob(f, f.name), i * 400));
+      try { await navigator.clipboard?.writeText(text); } catch {}
+      window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank', 'noopener');
+      toast('Files saved — attach them in the WhatsApp chat (message is already filled in)', 6000);
+      closeShare();
+    }
+
+    shareGo.onclick = async () => {
+      if (shareFiles) { sendToWhatsApp(); return; }
+      share.classList.remove('open');
+      const r = await recordIntro({ w: 1080, h: 1920 });
+      if (!r) { wakeUI(); return; }
+      shareFiles = {
+        files: [
+          new File([r.video], `${r.name}.${r.videoExt}`, { type: r.videoExt === 'mp4' ? 'video/mp4' : 'video/webm' }),
+          new File([r.image], `${r.name}.png`, { type: 'image/png' }),
+        ],
+      };
+      toast('Ready to share', 2000);
+      // sharing needs a fresh tap (browsers block share() long after the click), so ask for one
+      shareGo.textContent = 'Send on WhatsApp';
+      shareNote.textContent = 'Video + image are ready. Tap to choose the chat.';
+      share.classList.add('open');
+    };
+    $('share-cancel').onclick = closeShare;
 
     const menu = $('dlmenu');
     function closeMenu() { menu.classList.remove('open'); }
@@ -569,6 +638,7 @@ export default function LivingAsciiPortrait({ src = "/portrait.png" }) {
       else if (kind === 'video') downloadVideo(null);
       else if (kind === 'reel') downloadVideo({ w: 1080, h: 1920 });
     };
+    $('whatsapp').onclick = () => { if (!recording) openShare(); };
 
     // ---------- events ----------
     on(window, 'resize', () => { if (!outSize) { resize(); clampCam(); } });
@@ -626,6 +696,8 @@ export default function LivingAsciiPortrait({ src = "/portrait.png" }) {
     on(window, 'keydown', e => {
       if (recording) return;
       if (e.target.tagName === 'INPUT' && e.target.type !== 'range') return;
+      if (e.target.tagName === 'TEXTAREA') return;
+      if (e.key === 'Escape' && share.classList.contains('open')) { closeShare(); return; }
       if (e.key === 'r' || e.key === 'R') restartIntro();
       else if (e.key === ' ') { e.preventDefault(); autoZoomAt = 0; setZoom(!zoomed); }
       else if (e.key === 'h' || e.key === 'H') { uiHidden = !uiHidden; panel.classList.toggle('hidden', uiHidden); }
@@ -709,7 +781,27 @@ export default function LivingAsciiPortrait({ src = "/portrait.png" }) {
             <button data-kind="reel">Reel video <span>9:16 · 1080×1920</span></button>
           </div>
         </div>
+        <button id="lap-whatsapp" className="lap-btn lap-wa" title="Share reel video + image + message on WhatsApp">
+          Share on WhatsApp
+        </button>
         <button id="lap-hide" className="lap-btn" title="Hide controls (H)">Hide UI</button>
+      </div>
+      <div id="lap-share" className="lap-share">
+        <div className="lap-share-card">
+          <div className="lap-share-title">Share on WhatsApp</div>
+          <textarea
+            id="lap-share-msg"
+            rows={3}
+            maxLength={500}
+            placeholder="Add a short message…"
+            defaultValue="Check out my living ASCII portrait ✨"
+          />
+          <p id="lap-share-note" className="lap-share-note" />
+          <div className="lap-share-row">
+            <button id="lap-share-cancel" className="lap-btn">Cancel</button>
+            <button id="lap-share-go" className="lap-btn lap-wa">Create video + image</button>
+          </div>
+        </div>
       </div>
       <div id="lap-drop" className="lap-drop">DROP PHOTO</div>
       <div id="lap-toast" className="lap-toast" />
